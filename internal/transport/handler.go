@@ -1,0 +1,149 @@
+package transport
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"todo-basic/internal/domain"
+	"todo-basic/internal/service"
+)
+
+type Handler struct {
+	svc *service.TodoService
+}
+
+func NewHandler(svc *service.TodoService) *Handler {
+	return &Handler{svc: svc}
+}
+
+func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /v1/todos", h.createTodo)
+	mux.HandleFunc("GET /v1/todos", h.listTodos)
+	mux.HandleFunc("GET /v1/todos/{id}", h.getTodo)
+	mux.HandleFunc("PATCH /v1/todos/{id}", h.updateTodo)
+	mux.HandleFunc("DELETE /v1/todos/{id}", h.deleteTodo)
+}
+
+type createTodoRequest struct {
+	Name   string        `json:"name"`
+	Status domain.Status `json:"status"`
+}
+
+// Pointers let us tell "field not sent" (nil) apart from "sent but empty".
+type updateTodoRequest struct {
+	Name   *string        `json:"name"`
+	Status *domain.Status `json:"status"`
+}
+
+type errorResponse struct {
+	Error errorBody `json:"error"`
+}
+
+type errorBody struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func (h *Handler) createTodo(w http.ResponseWriter, r *http.Request) {
+	var req createTodoRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "request body must be valid JSON")
+		return
+	}
+
+	todo, err := h.svc.Create(req.Name, req.Status)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, todo)
+}
+
+func (h *Handler) getTodo(w http.ResponseWriter, r *http.Request) {
+	// the {id} part of the URL, e.g. 3 in /v1/todos/3
+	id := r.PathValue("id")
+
+	todo, err := h.svc.GetByID(id)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, todo)
+}
+
+func (h *Handler) listTodos(w http.ResponseWriter, r *http.Request) {
+	todos, err := h.svc.List()
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, todos)
+}
+
+func (h *Handler) updateTodo(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+
+	var req updateTodoRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_JSON", "request body must be valid JSON")
+		return
+	}
+
+	todo, err := h.svc.Update(id, req.Name, req.Status)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+
+	writeJSON(w, http.StatusOK, todo)
+}
+
+func (h *Handler) deleteTodo(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+
+	if err := h.svc.Delete(id); err != nil {
+		writeServiceError(w, err)
+		return
+	}
+
+	// 204 means success with no response body
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// writeServiceError picks the HTTP status that matches the error.
+func writeServiceError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		writeError(w, http.StatusNotFound, "NOT_FOUND", err.Error())
+	case errors.Is(err, domain.ErrInvalidInput):
+		writeError(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
+	default:
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "an unexpected error occurred")
+	}
+}
+
+// decodeJSON reads the JSON body into dst. It limits the body to 1 MB
+// and rejects fields we don't know about (for example a typo like "nmae").
+func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(dst)
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeError(w http.ResponseWriter, status int, code, message string) {
+	writeJSON(w, status, errorResponse{
+		Error: errorBody{Code: code, Message: message},
+	})
+}
