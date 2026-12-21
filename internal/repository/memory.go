@@ -3,7 +3,9 @@ package repository
 import (
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	"todo-basic/internal/domain"
 )
@@ -43,12 +45,19 @@ func (r *MemoryRepository) GetByID(id string) (domain.Todo, error) {
 	return todo, nil
 }
 
-func (r *MemoryRepository) List() ([]domain.Todo, error) {
+func (r *MemoryRepository) List(filter domain.ListFilter) ([]domain.Todo, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
 	result := make([]domain.Todo, 0, len(r.todos))
+	search := strings.ToLower(filter.Search)
 	for _, todo := range r.todos {
+		if filter.Status != nil && todo.Status != *filter.Status {
+			continue
+		}
+		if !strings.Contains(strings.ToLower(todo.Name), search) {
+			continue
+		}
 		result = append(result, todo)
 	}
 
@@ -68,7 +77,7 @@ func (r *MemoryRepository) List() ([]domain.Todo, error) {
 	return result, nil
 }
 
-func (r *MemoryRepository) Update(id string, changes domain.TodoUpdate) (domain.Todo, error) {
+func (r *MemoryRepository) Update(id string, name *string, status *domain.Status) (domain.Todo, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
@@ -77,13 +86,13 @@ func (r *MemoryRepository) Update(id string, changes domain.TodoUpdate) (domain.
 		return domain.Todo{}, domain.ErrNotFound
 	}
 
-	if changes.Name != nil {
-		todo.Name = *changes.Name
+	if name != nil {
+		todo.Name = *name
 	}
-	if changes.Status != nil {
-		todo.Status = *changes.Status
+	if status != nil {
+		todo.Status = *status
 	}
-	todo.UpdatedAt = changes.UpdatedAt
+	todo.UpdatedAt = time.Now().UTC()
 
 	r.todos[id] = todo
 	return todo, nil

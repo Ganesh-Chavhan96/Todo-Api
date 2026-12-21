@@ -45,8 +45,19 @@ func (s *TodoService) GetByID(id string) (domain.Todo, error) {
 	return s.repo.GetByID(id)
 }
 
-func (s *TodoService) List() ([]domain.Todo, error) {
-	return s.repo.List()
+// List takes the raw query values. An empty status or search means "no filter".
+func (s *TodoService) List(status, search string) ([]domain.Todo, error) {
+	filter := domain.ListFilter{Search: strings.TrimSpace(search)}
+
+	if status != "" {
+		st := domain.Status(status)
+		if !st.IsValid() {
+			return nil, fmt.Errorf("%w: invalid status %q", domain.ErrInvalidInput, status)
+		}
+		filter.Status = &st
+	}
+
+	return s.repo.List(filter)
 }
 
 func (s *TodoService) Update(id string, name *string, status *domain.Status) (domain.Todo, error) {
@@ -54,24 +65,19 @@ func (s *TodoService) Update(id string, name *string, status *domain.Status) (do
 		return domain.Todo{}, fmt.Errorf("%w: at least one of name or status must be provided", domain.ErrInvalidInput)
 	}
 
-	changes := domain.TodoUpdate{
-		Status:    status,
-		UpdatedAt: time.Now().UTC(),
-	}
-
 	if name != nil {
 		trimmed := strings.TrimSpace(*name)
 		if trimmed == "" {
 			return domain.Todo{}, fmt.Errorf("%w: name cannot be empty", domain.ErrInvalidInput)
 		}
-		changes.Name = &trimmed
+		name = &trimmed
 	}
 
 	if status != nil && !status.IsValid() {
 		return domain.Todo{}, fmt.Errorf("%w: invalid status %q", domain.ErrInvalidInput, *status)
 	}
 
-	return s.repo.Update(id, changes)
+	return s.repo.Update(id, name, status)
 }
 
 func (s *TodoService) Delete(id string) error {

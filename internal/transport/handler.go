@@ -75,7 +75,10 @@ func (h *Handler) getTodo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) listTodos(w http.ResponseWriter, r *http.Request) {
-	todos, err := h.svc.List()
+	// e.g. /v1/todos?status=completed&search=milk
+	query := r.URL.Query()
+
+	todos, err := h.svc.List(query.Get("status"), query.Get("search"))
 	if err != nil {
 		writeServiceError(w, err)
 		return

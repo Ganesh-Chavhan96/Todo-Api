@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"strconv"
+	"time"
 
 	"todo-basic/internal/domain"
 )
@@ -59,9 +60,16 @@ func (r *SQLRepository) GetByID(id string) (domain.Todo, error) {
 	return todo, err
 }
 
-func (r *SQLRepository) List() ([]domain.Todo, error) {
-	rows, err := r.db.Query(
-		`SELECT id, name, status, created_at, updated_at FROM todos ORDER BY id`,
+// List applies the filters in SQL. "? IS NULL" makes the status filter optional,
+// and instr(...) > 0 means "the name contains the search text".
+func (r *SQLRepository) List(filter domain.ListFilter) ([]domain.Todo, error) {
+	rows, err := r.db.Query(`
+		SELECT id, name, status, created_at, updated_at
+		FROM todos
+		WHERE (? IS NULL OR status = ?)
+		  AND instr(lower(name), lower(?)) > 0
+		ORDER BY id`,
+		filter.Status, filter.Status, filter.Search,
 	)
 	if err != nil {
 		return nil, err
@@ -82,14 +90,14 @@ func (r *SQLRepository) List() ([]domain.Todo, error) {
 	return todos, rows.Err()
 }
 
-func (r *SQLRepository) Update(id string, changes domain.TodoUpdate) (domain.Todo, error) {
+func (r *SQLRepository) Update(id string, name *string, status *domain.Status) (domain.Todo, error) {
 	var todo domain.Todo
 	err := r.db.QueryRow(`
 		UPDATE todos
 		SET name = COALESCE(?, name), status = COALESCE(?, status), updated_at = ?
 		WHERE id = ?
 		RETURNING id, name, status, created_at, updated_at`,
-		changes.Name, changes.Status, changes.UpdatedAt, id,
+		name, status, time.Now().UTC(), id,
 	).Scan(&todo.ID, &todo.Name, &todo.Status, &todo.CreatedAt, &todo.UpdatedAt)
 
 	if errors.Is(err, sql.ErrNoRows) {

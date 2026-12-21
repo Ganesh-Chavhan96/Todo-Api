@@ -27,11 +27,10 @@ var (
 	ErrInvalidInput = errors.New("invalid input")
 )
 
-// TodoUpdate holds the changes for a partial update. A nil field means "leave it as it is".
-type TodoUpdate struct {
-	Name      *string
-	Status    *Status
-	UpdatedAt time.Time
+// ListFilter narrows down the list.
+type ListFilter struct {
+	Status *Status
+	Search string
 }
 
 type Todo struct {
