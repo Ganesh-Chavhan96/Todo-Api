@@ -3,6 +3,7 @@ package transport
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 
 	"todo-basic/internal/domain"
@@ -125,6 +126,7 @@ func writeServiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, domain.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "INVALID_INPUT", err.Error())
 	default:
+		log.Printf("internal error: %v", err)
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "an unexpected error occurred")
 	}
 }
