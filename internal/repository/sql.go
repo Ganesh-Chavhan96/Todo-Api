@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"todo-basic/internal/domain"
@@ -12,8 +13,6 @@ import (
 type SQLRepository struct {
 	db *sql.DB
 }
-
-// var _ TodoRepository = (*SQLRepository)(nil)
 
 func NewSQLRepository(db *sql.DB) (*SQLRepository, error) {
 	_, err := db.Exec(`
@@ -32,14 +31,13 @@ func NewSQLRepository(db *sql.DB) (*SQLRepository, error) {
 
 func (r *SQLRepository) Create(todo domain.Todo) (domain.Todo, error) {
 	res, err := r.db.Exec(
-		`INSERT INTO todos (name, status, created_at, updated_at) VALUES (?, ?, ?, ?)`,
+		"INSERT INTO todos (name, status, created_at, updated_at) VALUES (?, ?, ?, ?)",
 		todo.Name, todo.Status, todo.CreatedAt, todo.UpdatedAt,
 	)
 	if err != nil {
 		return domain.Todo{}, err
 	}
 
-	// the database chose the id, so read it back
 	id, err := res.LastInsertId()
 	if err != nil {
 		return domain.Todo{}, err
@@ -51,7 +49,8 @@ func (r *SQLRepository) Create(todo domain.Todo) (domain.Todo, error) {
 func (r *SQLRepository) GetByID(id string) (domain.Todo, error) {
 	var todo domain.Todo
 	err := r.db.QueryRow(
-		`SELECT id, name, status, created_at, updated_at FROM todos WHERE id = ?`, id,
+		"SELECT id, name, status, created_at, updated_at FROM todos WHERE id = ?",
+		id,
 	).Scan(&todo.ID, &todo.Name, &todo.Status, &todo.CreatedAt, &todo.UpdatedAt)
 
 	if errors.Is(err, sql.ErrNoRows) {
@@ -60,21 +59,35 @@ func (r *SQLRepository) GetByID(id string) (domain.Todo, error) {
 	return todo, err
 }
 
-// List applies the filters in SQL. "? IS NULL" makes the status filter optional,
-// and instr(...) > 0 means "the name contains the search text".
 func (r *SQLRepository) List(filter domain.ListFilter) ([]domain.Todo, error) {
-	rows, err := r.db.Query(`
-		SELECT id, name, status, created_at, updated_at
-		FROM todos
-		WHERE (? IS NULL OR status = ?)
-		  AND instr(lower(name), lower(?)) > 0
-		ORDER BY id`,
-		filter.Status, filter.Status, filter.Search,
-	)
+	query := "SELECT id, name, status, created_at, updated_at FROM todos"
+	var conditions []string
+	var args []any
+
+	if filter.Status != nil {
+		conditions = append(conditions, "status = ?")
+		args = append(args, *filter.Status)
+	}
+	if filter.Search != "" {
+		conditions = append(conditions, "name LIKE ?")
+		args = append(args, "%"+strings.ToLower(filter.Search)+"%")
+	}
+
+	if len(conditions) > 0 {
+		query += " WHERE " + strings.Join(conditions, " AND ")
+	}
+	query += " ORDER BY id"
+
+	if filter.Limit > 0 {
+		query += " LIMIT ? OFFSET ?"
+		args = append(args, filter.Limit, filter.Offset)
+	}
+
+	rows, err := r.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close() // gives the connection back when we are done
+	defer rows.Close()
 
 	todos := []domain.Todo{}
 	for rows.Next() {
@@ -86,33 +99,40 @@ func (r *SQLRepository) List(filter domain.ListFilter) ([]domain.Todo, error) {
 		todos = append(todos, todo)
 	}
 
-	// rows.Next() also stops on an error, so check for one here
 	return todos, rows.Err()
 }
 
 func (r *SQLRepository) Update(id string, name *string, status *domain.Status) (domain.Todo, error) {
-	var todo domain.Todo
-	err := r.db.QueryRow(`
-		UPDATE todos
-		SET name = COALESCE(?, name), status = COALESCE(?, status), updated_at = ?
-		WHERE id = ?
-		RETURNING id, name, status, created_at, updated_at`,
-		name, status, time.Now().UTC(), id,
-	).Scan(&todo.ID, &todo.Name, &todo.Status, &todo.CreatedAt, &todo.UpdatedAt)
-
-	if errors.Is(err, sql.ErrNoRows) {
-		return domain.Todo{}, domain.ErrNotFound
+	todo, err := r.GetByID(id)
+	if err != nil {
+		return domain.Todo{}, err
 	}
-	return todo, err
+
+	if name != nil {
+		todo.Name = *name
+	}
+	if status != nil {
+		todo.Status = *status
+	}
+	todo.UpdatedAt = time.Now().UTC()
+
+	_, err = r.db.Exec(
+		"UPDATE todos SET name = ?, status = ?, updated_at = ? WHERE id = ?",
+		todo.Name, todo.Status, todo.UpdatedAt, id,
+	)
+	if err != nil {
+		return domain.Todo{}, err
+	}
+
+	return todo, nil
 }
 
 func (r *SQLRepository) Delete(id string) error {
-	res, err := r.db.Exec(`DELETE FROM todos WHERE id = ?`, id)
+	res, err := r.db.Exec("DELETE FROM todos WHERE id = ?", id)
 	if err != nil {
 		return err
 	}
 
-	// 0 rows deleted means there was no todo with that id
 	deleted, err := res.RowsAffected()
 	if err != nil {
 		return err

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strconv"
 
 	"todo-basic/internal/domain"
 	"todo-basic/internal/service"
@@ -31,7 +32,6 @@ type createTodoRequest struct {
 	Status domain.Status `json:"status"`
 }
 
-// Pointers let us tell "field not sent" (nil) apart from "sent but empty".
 type updateTodoRequest struct {
 	Name   *string        `json:"name"`
 	Status *domain.Status `json:"status"`
@@ -63,7 +63,6 @@ func (h *Handler) createTodo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) getTodo(w http.ResponseWriter, r *http.Request) {
-	// the {id} part of the URL, e.g. 3 in /v1/todos/3
 	id := r.PathValue("id")
 
 	todo, err := h.svc.GetByID(id)
@@ -76,16 +75,34 @@ func (h *Handler) getTodo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) listTodos(w http.ResponseWriter, r *http.Request) {
-	// e.g. /v1/todos?status=completed&search=milk
 	query := r.URL.Query()
 
-	todos, err := h.svc.List(query.Get("status"), query.Get("search"))
+	limit := 0
+	if raw := query.Get("limit"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "Invalid_param", "Limit must be an integer")
+			return
+		}
+		limit = v
+	}
+	offset := 0
+	if raw := query.Get("offset"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "Invalid_param", "offset must be an integer")
+			return
+		}
+		offset = v
+	}
+
+	todos, err := h.svc.List(query.Get("status"), query.Get("search"), limit, offset)
 	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
-
 	writeJSON(w, http.StatusOK, todos)
+
 }
 
 func (h *Handler) updateTodo(w http.ResponseWriter, r *http.Request) {

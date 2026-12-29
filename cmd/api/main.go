@@ -19,8 +19,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	// SQLite allows one writer at a time, so use a single connection
-	db.SetMaxOpenConns(1)
+	db.SetMaxOpenConns(1) // SQLite does not support multiple Write, so using a single connection
 
 	// todoRepo := repository.NewMemoryRepository()
 	todoRepo, err := repository.NewSQLRepository(db)

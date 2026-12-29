@@ -27,10 +27,12 @@ var (
 	ErrInvalidInput = errors.New("invalid input")
 )
 
-// ListFilter narrows down the list.
+// Created this stuct for filtering purpose
 type ListFilter struct {
 	Status *Status
 	Search string
+	Limit  int
+	Offset int
 }
 
 type Todo struct {

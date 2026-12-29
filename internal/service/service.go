@@ -23,7 +23,6 @@ func (s *TodoService) Create(name string, status domain.Status) (domain.Todo, er
 		return domain.Todo{}, fmt.Errorf("%w: name is required", domain.ErrInvalidInput)
 	}
 
-	// status is optional, new todos start as pending
 	if status == "" {
 		status = domain.StatusPending
 	} else if !status.IsValid() {
@@ -45,10 +44,22 @@ func (s *TodoService) GetByID(id string) (domain.Todo, error) {
 	return s.repo.GetByID(id)
 }
 
-// List takes the raw query values. An empty status or search means "no filter".
-func (s *TodoService) List(status, search string) ([]domain.Todo, error) {
-	filter := domain.ListFilter{Search: strings.TrimSpace(search)}
+func (s *TodoService) List(status, search string, limit, offset int) ([]domain.Todo, error) {
+	if limit < 0 || offset < 0 {
+		return nil, fmt.Errorf("%w: limit and offset must be non-negative", domain.ErrInvalidInput)
+	}
+	if limit == 0 {
+		limit = 10
+	}
+	if limit > 100 {
+		limit = 100
+	}
 
+	filter := domain.ListFilter{
+		Search: strings.TrimSpace(search),
+		Limit:  limit,
+		Offset: offset,
+	}
 	if status != "" {
 		st := domain.Status(status)
 		if !st.IsValid() {
@@ -56,7 +67,6 @@ func (s *TodoService) List(status, search string) ([]domain.Todo, error) {
 		}
 		filter.Status = &st
 	}
-
 	return s.repo.List(filter)
 }
 

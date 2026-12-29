@@ -16,8 +16,6 @@ type MemoryRepository struct {
 	nextID int
 }
 
-// var _ TodoRepository = (*MemoryRepository)(nil)
-
 func NewMemoryRepository() *MemoryRepository {
 	return &MemoryRepository{
 		todos: make(map[string]domain.Todo),
@@ -49,7 +47,7 @@ func (r *MemoryRepository) List(filter domain.ListFilter) ([]domain.Todo, error)
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	result := make([]domain.Todo, 0, len(r.todos))
+	result := []domain.Todo{}
 	search := strings.ToLower(filter.Search)
 	for _, todo := range r.todos {
 		if filter.Status != nil && todo.Status != *filter.Status {
@@ -62,17 +60,18 @@ func (r *MemoryRepository) List(filter domain.ListFilter) ([]domain.Todo, error)
 	}
 
 	slices.SortFunc(result, func(a, b domain.Todo) int {
-		if len(a.ID) != len(b.ID) {
-			return len(a.ID) - len(b.ID)
-		}
-		if a.ID < b.ID {
-			return -1
-		}
-		if a.ID > b.ID {
-			return 1
-		}
-		return 0
+		idA, _ := strconv.Atoi(a.ID)
+		idB, _ := strconv.Atoi(b.ID)
+		return idA - idB
 	})
+
+	if filter.Offset >= len(result) {
+		return []domain.Todo{}, nil
+	}
+	result = result[filter.Offset:]
+	if filter.Limit > 0 && filter.Limit < len(result) {
+		result = result[:filter.Limit]
+	}
 
 	return result, nil
 }
