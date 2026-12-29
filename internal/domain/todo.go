@@ -32,6 +32,7 @@ type ListFilter struct {
 	Status *Status
 	Search string
 	Limit  int
+	Cursor int
 	Offset int
 }
 

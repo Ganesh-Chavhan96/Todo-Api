@@ -22,6 +22,7 @@ func NewHandler(svc *service.TodoService) *Handler {
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/todos", h.createTodo)
 	mux.HandleFunc("GET /v1/todos", h.listTodos)
+	mux.HandleFunc("GET /v1/todos/cursor", h.listTodosCursor)
 	mux.HandleFunc("GET /v1/todos/{id}", h.getTodo)
 	mux.HandleFunc("PATCH /v1/todos/{id}", h.updateTodo)
 	mux.HandleFunc("DELETE /v1/todos/{id}", h.deleteTodo)
@@ -96,7 +97,36 @@ func (h *Handler) listTodos(w http.ResponseWriter, r *http.Request) {
 		offset = v
 	}
 
-	todos, err := h.svc.List(query.Get("status"), query.Get("search"), limit, offset)
+	todos, err := h.svc.List(query.Get("status"), query.Get("search"), limit, offset, 0)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, todos)
+}
+
+func (h *Handler) listTodosCursor(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	cursor := 0
+	if raw := query.Get("cursor"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "Invalid_param", "Cursor must be an integer")
+			return
+		}
+		cursor = v
+	}
+
+	limit := 0
+	if raw := query.Get("limit"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "Invalid_param", "Limit must be an integer")
+			return
+		}
+		limit = v
+	}
+	todos, err := h.svc.List(query.Get("Status"), query.Get("search"), limit, 0, cursor)
 	if err != nil {
 		writeServiceError(w, err)
 		return

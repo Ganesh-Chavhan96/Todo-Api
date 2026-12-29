@@ -56,6 +56,12 @@ func (r *MemoryRepository) List(filter domain.ListFilter) ([]domain.Todo, error)
 		if !strings.Contains(strings.ToLower(todo.Name), search) {
 			continue
 		}
+		if filter.Cursor > 0 {
+			id, _ := strconv.Atoi(todo.ID)
+			if id <= filter.Cursor {
+				continue
+			}
+		}
 		result = append(result, todo)
 	}
 
