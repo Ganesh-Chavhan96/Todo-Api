@@ -73,6 +73,11 @@ func (r *SQLRepository) List(filter domain.ListFilter) ([]domain.Todo, error) {
 		args = append(args, "%"+strings.ToLower(filter.Search)+"%")
 	}
 
+	if filter.Cursor > 0 {
+		conditions = append(conditions, "id > ?")
+		args = append(args, filter.Cursor)
+	}
+
 	if len(conditions) > 0 {
 		query += " WHERE " + strings.Join(conditions, " AND ")
 	}

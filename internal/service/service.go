@@ -44,9 +44,9 @@ func (s *TodoService) GetByID(id string) (domain.Todo, error) {
 	return s.repo.GetByID(id)
 }
 
-func (s *TodoService) List(status, search string, limit, offset int) ([]domain.Todo, error) {
-	if limit < 0 || offset < 0 {
-		return nil, fmt.Errorf("%w: limit and offset must be non-negative", domain.ErrInvalidInput)
+func (s *TodoService) List(status, search string, limit, offset, cursor int) ([]domain.Todo, error) {
+	if limit < 0 || offset < 0 || cursor < 0 {
+		return nil, fmt.Errorf("%w: limit and offset and cursor  must be non-negative", domain.ErrInvalidInput)
 	}
 	if limit == 0 {
 		limit = 10
@@ -59,6 +59,7 @@ func (s *TodoService) List(status, search string, limit, offset int) ([]domain.T
 		Search: strings.TrimSpace(search),
 		Limit:  limit,
 		Offset: offset,
+		Cursor: cursor,
 	}
 	if status != "" {
 		st := domain.Status(status)
@@ -69,6 +70,31 @@ func (s *TodoService) List(status, search string, limit, offset int) ([]domain.T
 	}
 	return s.repo.List(filter)
 }
+
+// func (s *TodoService) ListCursor(status, search string, limit, cursor int) ([]domain.Todo, error) {
+// 	if limit < 0 || cursor < 0 {
+// 		return nil, fmt.Errorf("%w: limit and cursor must be non-negative", domain.ErrInvalidInput)
+// 	}
+// 	if limit == 0 {
+// 		limit = 10
+// 	}
+// 	if limit > 100 {
+// 		limit = 100
+// 	}
+// 	filter := domain.ListFilter{
+// 		Search: strings.TrimSpace(search),
+// 		Limit:  limit,
+// 		Cursor: cursor,
+// 	}
+// 	if status != "" {
+// 		st := domain.Status(status)
+// 		if !st.IsValid() {
+// 			return nil, fmt.Errorf("%w: invalid status %q", domain.ErrInvalidInput, status)
+// 		}
+// 		filter.Status = &st
+// 	}
+// 	return s.repo.List(filter)
+// }
 
 func (s *TodoService) Update(id string, name *string, status *domain.Status) (domain.Todo, error) {
 	if name == nil && status == nil {
